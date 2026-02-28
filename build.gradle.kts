@@ -25,8 +25,15 @@ buildscript {
 
 val commitCount = run {
     val repo = FileRepository(rootProject.file(".git"))
-    val refId = repo.refDatabase.exactRef("refs/remotes/origin/master").objectId!!
-    Git(repo).log().add(refId).call().count()
+    val refId =
+        repo.refDatabase.exactRef("refs/remotes/origin/master")?.objectId
+            ?: repo.refDatabase.exactRef("refs/heads/master")?.objectId
+            ?: repo.refDatabase.exactRef("HEAD")?.objectId
+    if (refId != null) {
+        Git(repo).log().add(refId).call().count()
+    } else {
+        1
+    }
 }
 
 val (coreCommitCount, coreLatestTag) = FileRepositoryBuilder().setGitDir(rootProject.file(".git/modules/core"))
@@ -238,5 +245,21 @@ subprojects {
     }
     plugins.withId("com.android.library") {
         configureBaseExtension()
+    }
+}
+
+// Keep core obfuscation/repackage behavior compatible with older LSPatch builds.
+findProject(":core")?.let {
+    project(":core") {
+        afterEvaluate {
+            if (property("android") is LibraryExtension) {
+                val android = property("android") as LibraryExtension
+                android.run {
+                    buildTypes {
+                        release { proguardFiles(rootProject.file("share/lspatch-rules.pro")) }
+                    }
+                }
+            }
+        }
     }
 }
